@@ -2,43 +2,70 @@ const PARTS=["Bodi, cover, dan fairing kendaraan","Cat dan kondisi permukaan bod
 async function generateInspectionPdf(x){
  try{
   if(!window.jspdf||!window.jspdf.jsPDF)throw new Error("Modul PDF belum tersedia. Silakan perbarui aplikasi.");
-  const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4"}),W=210,H=297,L=14,R=196,CW=182;
-  const blue=[211,231,242],green=[226,239,218],black=[35,35,35];let y=14;
-  // Kelompok checklist untuk tabel laporan PDF (menggunakan daftar PARTS yang sama dengan formulir).
-  const sections=[
-   ["B. KONDISI FISIK DAN BODI",PARTS.slice(0,10)],
-   ["C. MESIN DAN SISTEM PENGGERAK",PARTS.slice(10,19)],
-   ["D. REM, RODA, SUSPENSI DAN KEMUDI",[...PARTS.slice(19,26),...PARTS.slice(31,33)]],
-   ["E. KELISTRIKAN, DOKUMEN DAN PERLENGKAPAN",[...PARTS.slice(26,31),...PARTS.slice(33)]]
-  ];
-  const txt=(s,X,Y,size=8,bold=false)=>{pdf.setFont("helvetica",bold?"bold":"normal");pdf.setFontSize(size);pdf.setTextColor(...black);pdf.text(String(s??"-"),X,Y)};
-  const section=(s)=>{pdf.setFillColor(...blue);pdf.rect(L,y,CW,5.5,"F");txt(s,L+1.5,y+3.9,8,true);y+=5.5};
-  const ensure=(h)=>{if(y+h>H-14){pdf.addPage();y=14;}};
-  const wrap=(s,w,size=7)=>{pdf.setFontSize(size);return pdf.splitTextToSize(String(s||"-"),w)};
-  const identity=(label,value)=>{ensure(6);pdf.setDrawColor(90);pdf.rect(L,y, CW,6);pdf.line(69,y,69,y+6);txt(label,L+1,y+4,7,true);txt(value||"-",71,y+4,7);y+=6};
-  const tableHeader=()=>{const widths=[9,57,30,37,28,21],xs=[L,L+9,L+66,L+96,L+133,L+161];pdf.setFillColor(...green);pdf.rect(L,y,CW,8,"F");pdf.setDrawColor(60);pdf.rect(L,y,CW,8);for(let i=1;i<xs.length;i++)pdf.line(xs[i],y,xs[i],y+8);["No.","Komponen pemeriksaan","Baik","Perlu perbaikan","Tidak ada","Catatan"].forEach((t,i)=>{let lines=wrap(t,widths[i]-2,6.5);pdf.setFont("helvetica","bold");pdf.setFontSize(6.5);pdf.text(lines,xs[i]+1,y+3)});y+=8;return {widths,xs};};
-  const drawTable=(title,items)=>{section(title);let cols=tableHeader();items.forEach((name,i)=>{let item=(x.items||[]).find(z=>z.name===name)||{},status=item.status||"Belum diperiksa";let mark=status==="Baik"?0:status==="Perlu Perbaikan"||status==="Rusak"?1:status==="Tidak Ada"?2:-1;let notes=item.catatan||item.note||"";let nameLines=wrap(name,cols.widths[1]-3,6.5),noteLines=wrap(notes,cols.widths[5]-3,6);let h=Math.max(7,nameLines.length*3+2,noteLines.length*3+2);ensure(h);pdf.setDrawColor(80);pdf.rect(L,y,CW,h);let xs=cols.xs;for(let k=1;k<xs.length;k++)pdf.line(xs[k],y,xs[k],y+h);txt(i+1,L+2,y+4.5,6.5);pdf.setFontSize(6.5);pdf.text(nameLines,xs[1]+1.5,y+3.2);["Baik","Perlu Perbaikan","Tidak Ada"].forEach((s,k)=>{txt(mark===k?"X":"",xs[k+2]+2,y+4.5,8,true)});if(noteLines.length)pdf.text(noteLines,xs[5]+1,y+3.2);y+=h;});};
-  pdf.setTextColor(35,75,110);pdf.setFont("helvetica","bold");pdf.setFontSize(13);pdf.text("CHECKLIST PEMERIKSAAN KONDISI",105,12,{align:"center"});pdf.text("SEPEDA MOTOR INVENTARIS",105,18,{align:"center"});pdf.setFontSize(8);pdf.text("FORMULIR PEMERIKSAAN KENDARAAN OPERASIONAL",105,23,{align:"center"});y=27;
-  section("A. IDENTITAS KENDARAAN DAN PEMERIKSAAN");
-  identity("Unit / Cabang / Bagian",x.lokasi);identity("Merek / Tipe",x.motor);identity("Nomor Polisi / Tahun",String(x.nopol||"-")+"     Tahun: "+(x.tahun||"-"));identity("Nomor Rangka / Nomor Mesin",(x.nomorRangka||"-")+" / "+(x.nomorMesin||"-"));identity("Nama pengguna / penanggung jawab",x.pengguna);identity("Tanggal pemeriksaan / Odometer",dateID(x.tanggal)+"     "+(x.odometer||"-")+" km");identity("Nama pemeriksa",x.pemeriksa);identity("Jenis pemeriksaan",x.jenisPemeriksaan);
-  txt("Petunjuk: Beri tanda X pada kolom yang sesuai. Kolom Tidak ada digunakan untuk komponen yang memang tidak tersedia.",L,y+4,6.5);y+=7;
-  drawTable(sections[0][0],sections[0][1]);drawTable(sections[1][0],sections[1][1]);
-  pdf.addPage();y=14;drawTable(sections[2][0],sections[2][1]);drawTable(sections[3][0],sections[3][1]);
-  section("F. RIWAYAT PERAWATAN DAN TEMUAN");
-  identity("Tanggal servis terakhir",dateID(x.servisTerakhir));identity("Kilometer servis terakhir",(x.odometerServis||"-")+" km");identity("Penggantian oli terakhir","Tanggal: "+dateID(x.tanggalGantiOli)+"    Odometer: "+(x.odometerGantiOli||"-")+" km");identity("Pajak kendaraan",(x.pajakSampai?taxState(x.pajakSampai):"Belum diisi")+"    Jatuh tempo: "+dateID(x.pajakSampai));
-  txt("Temuan kerusakan / komponen yang perlu diperbaiki:",L,y+4,7,true);y+=6;let tlines=wrap(x.temuan||x.catatan||"-",CW,7);pdf.text(tlines,L,y);y+=Math.max(12,tlines.length*4+5);
-  section("G. KESIMPULAN PEMERIKSAAN");txt("☐ LAYAK DIGUNAKAN     ☐ LAYAK DENGAN CATATAN / PERBAIKAN     ☐ TIDAK LAYAK DIGUNAKAN",L,y+5,7,true);y+=9;txt("Kesimpulan: "+(x.kesimpulan||x.status||"-"),L,y,7,true);y+=6;txt("Rekomendasi / tindak lanjut:",L,y,7,true);y+=5;pdf.text(wrap(x.rekomendasi||x.catatan||"-",CW,7),L,y); 
-  pdf.addPage();y=18;section("H. PENGESAHAN");
-  const roles=[["PENGGUNA / PENANGGUNG JAWAB",x.namaPemakaiTtd||x.pengguna,x.signatures?.pemakai],["PEMERIKSA",x.namaPemeriksaTtd||x.pemeriksa,x.signatures?.pemeriksa],["MENGETAHUI / ATASAN",x.namaAtasanTtd||"",x.signatures?.atasan]];
-  const boxW=56,gap=7;roles.forEach((r,i)=>{let xx=L+i*(boxW+gap);txt(r[0],xx,y+7,6.5,true);if(r[2]){try{pdf.addImage(r[2],"PNG",xx+2,y+12,boxW-4,28,undefined,"FAST")}catch(e){}}pdf.setDrawColor(70);pdf.line(xx,y+43,xx+boxW,y+43);txt("("+String(r[1]||"").slice(0,26)+")",xx+2,y+49,7);txt("Nama: "+String(r[1]||"-"),xx+2,y+55,7);});
-  y+=70;pdf.setFontSize(7);pdf.text(wrap("Catatan penting: Jika ditemukan kerusakan pada rem, ban, kemudi, lampu, atau komponen keselamatan lainnya, kendaraan tidak boleh digunakan sebelum dinyatakan aman. Lampirkan foto kondisi/kerusakan bila diperlukan.",CW,7),L,y);
-  const footer=()=>{for(let p=1;p<=pdf.getNumberOfPages();p++){pdf.setPage(p);txt("FORMULIR PEMERIKSAAN MOTOR INVENTARIS • Halaman "+p,L,289,6);}};
-  footer();const filename="Checklist_Pemeriksaan_"+String(x.nopol||"motor").replace(/[^A-Za-z0-9_-]/g,"_")+".pdf";const cap=window.Capacitor,fs=cap?.Plugins?.Filesystem,base64=pdf.output("datauristring").split(",")[1];
+  const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4"}),W=210,L=12,R=198,CW=186;
+  const ink=[35,35,35],blue=[211,231,242],green=[226,239,218];
+  const txt=(v,xp,yp,size=7,bold=false)=>{pdf.setFont("helvetica",bold?"bold":"normal");pdf.setFontSize(size);pdf.setTextColor(...ink);pdf.text(String(v??"-"),xp,yp)};
+  const wrap=(v,w,size=6)=>{pdf.setFont("helvetica","normal");pdf.setFontSize(size);return pdf.splitTextToSize(String(v||"-"),w)};
+  const bar=(title,y)=>{pdf.setFillColor(...blue);pdf.rect(L,y,CW,5.5,"F");txt(title,L+1.5,y+3.8,7.2,true)};
+  const field=(label,value,y)=>{pdf.setDrawColor(90);pdf.rect(L,y,CW,5.7);pdf.line(67,y,67,y+5.7);txt(label,L+1,y+3.9,6.2,true);txt(value||"-",69,y+3.9,6.2)};
+  const shortStatus=v=>v==="Baik"?"B":(v==="Perlu Perbaikan"||v==="Rusak")?"PP":v==="Tidak Ada"?"TA":"-";
+  const checklist=(items,y)=>{
+   const gap=3,colW=(CW-gap)/2,rowH=8.0;
+   for(let i=0;i<Math.ceil(items.length/2);i++){
+    for(let c=0;c<2;c++){
+     const item=items[i*2+c];if(!item)continue;
+     const xx=L+c*(colW+gap),obj=(x.items||[]).find(z=>z.name===item)||{},st=shortStatus(obj.status);
+     pdf.setDrawColor(125);pdf.rect(xx,y+i*rowH,colW,rowH);
+     const lines=wrap(item,colW-21,5.5).slice(0,2);
+     pdf.setFont("helvetica","normal");pdf.setFontSize(5.5);pdf.text(lines,xx+1,y+i*rowH+(lines.length>1?3:4.8));
+     pdf.setFillColor(...green);pdf.rect(xx+colW-18,y+i*rowH,18,rowH,"F");pdf.setDrawColor(125);pdf.rect(xx+colW-18,y+i*rowH,18,rowH);
+     txt(st,xx+colW-15,y+i*rowH+4.9,6.2,true);
+    }
+   }
+   return y+Math.ceil(items.length/2)*rowH;
+  };
+  // HALAMAN 1: identitas dan bagian awal checklist.
+  pdf.setTextColor(35,75,110);pdf.setFont("helvetica","bold");pdf.setFontSize(12);
+  pdf.text("CHECKLIST PEMERIKSAAN KONDISI SEPEDA MOTOR INVENTARIS",105,12,{align:"center"});
+  pdf.setFontSize(7);pdf.text("FORMULIR PEMERIKSAAN KENDARAAN OPERASIONAL",105,17,{align:"center"});
+  let y=21;bar("A. IDENTITAS KENDARAAN DAN PEMERIKSAAN",y);y+=5.5;
+  field("Unit / Cabang / Bagian",x.lokasi,y);y+=5.7;
+  field("Merek / Tipe",x.motor,y);y+=5.7;
+  field("Nomor Polisi / Tahun",String(x.nopol||"-")+" / "+(x.tahun||"-"),y);y+=5.7;
+  field("Nomor Rangka / Mesin",(x.nomorRangka||"-")+" / "+(x.nomorMesin||"-"),y);y+=5.7;
+  field("Nama pengguna",x.pengguna,y);y+=5.7;
+  field("Tanggal / Odometer",dateID(x.tanggal)+" / "+(x.odometer||"-")+" km",y);y+=5.7;
+  field("Nama pemeriksa / Jenis",String(x.pemeriksa||"-")+" / "+(x.jenisPemeriksaan||"Rutin"),y);y+=8;
+  txt("Petunjuk: B = Baik, PP = Perlu Perbaikan, TA = Tidak Ada.",L,y,6);y+=4;
+  bar("B. CHECKLIST KONDISI KENDARAAN (1)",y);y+=5.5;
+  y=checklist(PARTS.slice(0,22),y);
+  txt("Catatan pemeriksaan dapat dilengkapi pada bagian temuan di halaman 2.",L,285,6);
+  txt("Halaman 1 dari 2",R,291,6,false);
+
+  // HALAMAN 2: sisa checklist, riwayat, kesimpulan, dan pengesahan.
+  pdf.addPage();y=12;bar("C. CHECKLIST KONDISI KENDARAAN (2)",y);y+=5.5;
+  y=checklist(PARTS.slice(22),y)+3;
+  bar("D. RIWAYAT PERAWATAN DAN DOKUMEN",y);y+=5.5;
+  field("Servis terakhir / Odometer",dateID(x.servisTerakhir)+" / "+(x.odometerServis||"-")+" km",y);y+=5.7;
+  field("Ganti oli terakhir",dateID(x.tanggalGantiOli)+" / "+(x.odometerGantiOli||"-")+" km",y);y+=5.7;
+  field("Pajak kendaraan",dateID(x.pajakSampai)+" — "+taxState(x.pajakSampai),y);y+=7;
+  bar("E. TEMUAN, KESIMPULAN DAN TINDAK LANJUT",y);y+=6;
+  txt("Temuan / catatan:",L,y,6.2,true);y+=3.5;
+  const notes=wrap(x.temuan||x.catatan||"-",CW,6).slice(0,3);pdf.setFontSize(6);pdf.text(notes,L,y);y+=Math.max(10,notes.length*3+3);
+  txt("Kesimpulan: "+(x.kesimpulan||x.status||"LAYAK DIGUNAKAN"),L,y,6.2,true);y+=4;
+  txt("Rekomendasi: "+(x.rekomendasi||"-"),L,y,6);
+  y+=7;bar("F. PENGESAHAN",y);y+=7;
+  const roles=[["PENGGUNA",x.namaPemakaiTtd||x.pengguna,x.signatures?.pemakai],["PEMERIKSA",x.namaPemeriksaTtd||x.pemeriksa,x.signatures?.pemeriksa],["MENGETAHUI / ATASAN",x.namaAtasanTtd||"",x.signatures?.atasan]];
+  const boxW=58,gap=6;
+  roles.forEach((r,i)=>{const xx=L+i*(boxW+gap);txt(r[0],xx,y,6,true);if(r[2]){try{pdf.addImage(r[2],"PNG",xx+2,y+2,boxW-4,17,undefined,"FAST")}catch(e){}}pdf.setDrawColor(70);pdf.line(xx,y+22,xx+boxW,y+22);txt(String(r[1]||"-").slice(0,27),xx+1,y+26,6);});
+  txt("Peringatan: Kendaraan dengan kerusakan pada komponen keselamatan tidak boleh digunakan sebelum dinyatakan aman.",L,282,5.5);
+  txt("Halaman 2 dari 2",R,291,6,false);
+  const filename="Checklist_Pemeriksaan_"+String(x.nopol||"motor").replace(/[^A-Za-z0-9_-]/g,"_")+".pdf";
+  const cap=window.Capacitor,fs=cap?.Plugins?.Filesystem,base64=pdf.output("datauristring").split(",")[1];
   if(cap?.isNativePlatform?.()&&fs){await fs.writeFile({path:filename,data:base64,directory:"DOCUMENTS",recursive:true});alert("PDF berhasil disimpan ke folder Documents: "+filename);return;}
   const blob=pdf.output("blob"),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  }catch(err){console.error(err);alert("PDF belum dapat dibuat: "+(err.message||err));}
 }
-
 draw();
 // Otomatis ubah semua isian teks formulir menjadi huruf kapital.
 document.addEventListener("input",function(e){const el=e.target;if(!el||!el.matches||!el.matches("#form input[type=text],#form input[type=search],#form input[type=tel],#form textarea"))return;const start=el.selectionStart,end=el.selectionEnd;const upper=el.value.toLocaleUpperCase("id-ID");if(el.value!==upper){el.value=upper;if(typeof start==="number"&&typeof end==="number")el.setSelectionRange(start,end);}});
