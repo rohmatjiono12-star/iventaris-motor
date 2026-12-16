@@ -3,23 +3,23 @@ async function generateInspectionPdf(x){
  try{
   if(!window.jspdf||!window.jspdf.jsPDF)throw new Error("Modul PDF belum tersedia. Silakan perbarui aplikasi.");
   const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4"}),W=210,L=12,R=198,CW=186;
-  const ink=[35,35,35],blue=[211,231,242],green=[226,239,218];
-  const txt=(v,xp,yp,size=7,bold=false)=>{pdf.setFont("helvetica",bold?"bold":"normal");pdf.setFontSize(size);pdf.setTextColor(...ink);pdf.text(String(v??"-"),xp,yp)};
+  const ink=[35,45,55],blue=[220,235,245],green=[232,242,231],line=[175,188,198];
+  const txt=(v,xp,yp,size=7,bold=false,color=ink)=>{pdf.setFont("helvetica",bold?"bold":"normal");pdf.setFontSize(size);pdf.setTextColor(...color);pdf.text(String(v??"-"),xp,yp)};
   const wrap=(v,w,size=6)=>{pdf.setFont("helvetica","normal");pdf.setFontSize(size);return pdf.splitTextToSize(String(v||"-"),w)};
-  const bar=(title,y)=>{pdf.setFillColor(...blue);pdf.rect(L,y,CW,5.5,"F");txt(title,L+1.5,y+3.8,7.2,true)};
-  const field=(label,value,y)=>{pdf.setDrawColor(90);pdf.rect(L,y,CW,5.7);pdf.line(67,y,67,y+5.7);txt(label,L+1,y+3.9,6.2,true);txt(value||"-",69,y+3.9,6.2)};
+  const bar=(title,y)=>{pdf.setFillColor(...blue);pdf.roundedRect(L,y,CW,5.5,1,1,"F");txt(title,L+2,y+3.8,7.1,true,[30,65,90])};
+  const field=(label,value,y)=>{pdf.setDrawColor(...line);pdf.setLineWidth(.18);pdf.roundedRect(L,y,CW,5.7,.7,.7,"S");pdf.line(68,y,68,y+5.7);txt(label,L+1.5,y+3.8,6.0,true);const val=wrap(value||"-",CW-58,5.8)[0];txt(val,70,y+3.8,5.8)};
   const shortStatus=v=>v==="Baik"?"B":(v==="Perlu Perbaikan"||v==="Rusak")?"PP":v==="Tidak Ada"?"TA":"-";
   const checklist=(items,y)=>{
-   const gap=3,colW=(CW-gap)/2,rowH=8.0;
+   const gap=3,colW=(CW-gap)/2,rowH=7.2;
    for(let i=0;i<Math.ceil(items.length/2);i++){
     for(let c=0;c<2;c++){
      const item=items[i*2+c];if(!item)continue;
-     const xx=L+c*(colW+gap),obj=(x.items||[]).find(z=>z.name===item)||{},st=shortStatus(obj.status);
-     pdf.setDrawColor(125);pdf.rect(xx,y+i*rowH,colW,rowH);
-     const lines=wrap(item,colW-21,5.5).slice(0,2);
-     pdf.setFont("helvetica","normal");pdf.setFontSize(5.5);pdf.text(lines,xx+1,y+i*rowH+(lines.length>1?3:4.8));
-     pdf.setFillColor(...green);pdf.rect(xx+colW-18,y+i*rowH,18,rowH,"F");pdf.setDrawColor(125);pdf.rect(xx+colW-18,y+i*rowH,18,rowH);
-     txt(st,xx+colW-15,y+i*rowH+4.9,6.2,true);
+     const xx=L+c*(colW+gap),yy=y+i*rowH,obj=(x.items||[]).find(z=>z.name===item)||{},st=shortStatus(obj.status);
+     pdf.setFillColor(250,252,253);pdf.setDrawColor(...line);pdf.setLineWidth(.16);pdf.roundedRect(xx,yy,colW,rowH,.5,.5,"FD");
+     const lines=wrap(item,colW-22,5.35).slice(0,2);
+     pdf.setFont("helvetica","normal");pdf.setFontSize(5.35);pdf.setTextColor(...ink);pdf.text(lines,xx+1.2,yy+(lines.length>1?2.8:4.5));
+     pdf.setFillColor(...green);pdf.roundedRect(xx+colW-18,yy,18,rowH,.5,.5,"F");pdf.setDrawColor(...line);pdf.roundedRect(xx+colW-18,yy,18,rowH,.5,.5,"S");
+     txt(st,xx+colW-15,yy+4.7,6,true);
     }
    }
    return y+Math.ceil(items.length/2)*rowH;
@@ -50,14 +50,17 @@ async function generateInspectionPdf(x){
   field("Ganti oli terakhir",dateID(x.tanggalGantiOli)+" / "+(x.odometerGantiOli||"-")+" km",y);y+=5.7;
   field("Pajak kendaraan",dateID(x.pajakSampai)+" — "+taxState(x.pajakSampai),y);y+=7;
   bar("E. TEMUAN, KESIMPULAN DAN TINDAK LANJUT",y);y+=6;
-  txt("Temuan / catatan:",L,y,6.2,true);y+=3.5;
-  const notes=wrap(x.temuan||x.catatan||"-",CW,6).slice(0,3);pdf.setFontSize(6);pdf.text(notes,L,y);y+=Math.max(10,notes.length*3+3);
-  txt("Kesimpulan: "+(x.kesimpulan||x.status||"LAYAK DIGUNAKAN"),L,y,6.2,true);y+=4;
-  txt("Rekomendasi: "+(x.rekomendasi||"-"),L,y,6);
-  y+=7;bar("F. PENGESAHAN",y);y+=7;
+  txt("Temuan / catatan:",L,y,6.1,true);y+=2;
+  const notes=wrap(x.temuan||x.catatan||"-",CW-4,5.8).slice(0,3),noteH=12;
+  pdf.setDrawColor(...line);pdf.roundedRect(L,y,CW,noteH,1,1,"S");pdf.setFont("helvetica","normal");pdf.setFontSize(5.8);pdf.setTextColor(...ink);pdf.text(notes,L+2,y+3.5);y+=noteH+2;
+  const conclusion=wrap("Kesimpulan: "+(x.kesimpulan||x.status||"LAYAK DIGUNAKAN"),CW,5.8).slice(0,2);
+  pdf.setFont("helvetica","bold");pdf.setFontSize(5.8);pdf.text(conclusion,L,y);y+=Math.max(4,conclusion.length*2.8);
+  const recommendation=wrap("Rekomendasi: "+(x.rekomendasi||"-"),CW,5.6).slice(0,2);
+  pdf.setFont("helvetica","normal");pdf.setFontSize(5.6);pdf.text(recommendation,L,y);y+=Math.max(5,recommendation.length*2.7)+2;
+  y+=1;bar("F. PENGESAHAN",y);y+=6;
   const roles=[["PENGGUNA",x.namaPemakaiTtd||x.pengguna,x.signatures?.pemakai],["PEMERIKSA",x.namaPemeriksaTtd||x.pemeriksa,x.signatures?.pemeriksa],["MENGETAHUI / ATASAN",x.namaAtasanTtd||"",x.signatures?.atasan]];
   const boxW=58,gap=6;
-  roles.forEach((r,i)=>{const xx=L+i*(boxW+gap);txt(r[0],xx,y,6,true);if(r[2]){try{pdf.addImage(r[2],"PNG",xx+2,y+2,boxW-4,17,undefined,"FAST")}catch(e){}}pdf.setDrawColor(70);pdf.line(xx,y+22,xx+boxW,y+22);txt(String(r[1]||"-").slice(0,27),xx+1,y+26,6);});
+  roles.forEach((r,i)=>{const xx=L+i*(boxW+gap);txt(r[0],xx,y,5.8,true);if(r[2]){try{pdf.addImage(r[2],"PNG",xx+2,y+1,boxW-4,13,undefined,"FAST")}catch(e){}}pdf.setDrawColor(...line);pdf.line(xx,y+17,xx+boxW,y+17);txt(String(r[1]||"-").slice(0,27),xx+1,y+21,5.5);});
   txt("Peringatan: Kendaraan dengan kerusakan pada komponen keselamatan tidak boleh digunakan sebelum dinyatakan aman.",L,282,5.5);
   txt("Halaman 2 dari 2",R,291,6,false);
   const filename="Checklist_Pemeriksaan_"+String(x.nopol||"motor").replace(/[^A-Za-z0-9_-]/g,"_")+".pdf";
