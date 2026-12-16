@@ -15,12 +15,15 @@ async function generateInspectionPdf(x){
   const roles=[["Pemeriksa",x.namaPemeriksaTtd||x.pemeriksa,x.signatures?.pemeriksa],["Pemakai Motor",x.namaPemakaiTtd||x.pengguna,x.signatures?.pemakai],["Mengetahui Atasan",x.namaAtasanTtd||"",x.signatures?.atasan]];
   const width=56,gap=7;for(let i=0;i<roles.length;i++){const xx=margin+i*(width+gap);pdf.setFont("helvetica","normal");pdf.text(roles[i][0]+",",xx,y);if(roles[i][2]){try{pdf.addImage(roles[i][2],"PNG",xx,y+3,width,22,undefined,"FAST")}catch(e){}}pdf.setDrawColor(80);pdf.line(xx,y+27,xx+width,y+27);pdf.setFont("helvetica","bold");pdf.text(pdf.splitTextToSize(String(roles[i][1]||" "),width),xx,y+33);}
   const filename="Pemeriksaan_"+String(x.nopol||"motor").replace(/[^A-Za-z0-9_-]/g,"_")+".pdf";
-  const cap=window.Capacitor;const fs=cap?.Plugins?.Filesystem;const share=cap?.Plugins?.Share;
-  if(cap?.isNativePlatform?.()&&fs&&share){
-   const data=pdf.output("datauristring").split(",")[1];const saved=await fs.writeFile({path:filename,data,directory:"CACHE",recursive:true});
-   await share.share({title:"Laporan Pemeriksaan Motor",text:"Laporan pemeriksaan "+(x.nopol||""),url:saved.uri,dialogTitle:"Bagikan atau cetak PDF"});return;
+  const cap=window.Capacitor;const fs=cap?.Plugins?.Filesystem;
+  const base64=pdf.output("datauristring").split(",")[1];
+  if(cap?.isNativePlatform?.()&&fs){
+   await fs.writeFile({path:filename,data:base64,directory:"DOCUMENTS",recursive:true});
+   alert("PDF berhasil disimpan ke folder Documents: "+filename);
+   return;
   }
   const blob=pdf.output("blob");const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+
  }catch(err){console.error(err);alert("PDF belum dapat dibuat: "+(err.message||err));}
 }
 
