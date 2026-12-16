@@ -61,8 +61,23 @@ async function generateInspectionPdf(x){
   txt("Peringatan: Kendaraan dengan kerusakan pada komponen keselamatan tidak boleh digunakan sebelum dinyatakan aman.",L,282,5.5);
   txt("Halaman 2 dari 2",R,291,6,false);
   const filename="Checklist_Pemeriksaan_"+String(x.nopol||"motor").replace(/[^A-Za-z0-9_-]/g,"_")+".pdf";
-  const cap=window.Capacitor,fs=cap?.Plugins?.Filesystem,base64=pdf.output("datauristring").split(",")[1];
-  if(cap?.isNativePlatform?.()&&fs){await fs.writeFile({path:filename,data:base64,directory:"DOCUMENTS",recursive:true});alert("PDF berhasil disimpan ke folder Documents: "+filename);return;}
+  const cap=window.Capacitor,plugins=cap?.Plugins,fs=plugins?.Filesystem,share=plugins?.Share,base64=pdf.output("datauristring").split(",")[1];
+  if(cap?.isNativePlatform?.()){
+   if(!fs)throw new Error("Fitur penyimpanan PDF Android belum termuat. Tutup dan buka kembali aplikasi.");
+   try{
+    const saved=await fs.writeFile({path:filename,data:base64,directory:"DOCUMENTS",recursive:true});
+    alert("PDF berhasil disimpan: "+filename+(saved?.uri?"\\nLokasi: "+saved.uri:""));
+    return;
+   }catch(saveErr){
+    console.warn("Penyimpanan Documents gagal, mencoba berbagi PDF:",saveErr);
+    const cached=await fs.writeFile({path:filename,data:base64,directory:"CACHE",recursive:true});
+    if(share&&cached?.uri){
+     await share.share({title:"Simpan PDF pemeriksaan motor",text:"Pilih Simpan ke perangkat atau aplikasi penyimpanan.",url:cached.uri,dialogTitle:"Simpan hasil PDF"});
+     return;
+    }
+    throw new Error("Android menolak penyimpanan PDF dan fitur berbagi tidak tersedia: "+(saveErr.message||saveErr));
+   }
+  }
   const blob=pdf.output("blob"),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  }catch(err){console.error(err);alert("PDF belum dapat dibuat: "+(err.message||err));}
 }
