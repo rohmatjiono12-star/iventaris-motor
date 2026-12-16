@@ -17,7 +17,7 @@
   const r=await fetch(c.url.replace(/\/$/,"")+"/auth/v1/"+path,{method:"POST",headers:{apikey:c.key,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(d.msg||d.message||d.error_description||d.error||"Autentikasi database gagal");
-  if(d.access_token)localStorage.setItem(TOKEN,JSON.stringify(d));
+  if(d.access_token){const saved={...d,expires_at:d.expires_at||Math.floor(Date.now()/1000)+(Number(d.expires_in)||3600)};localStorage.setItem(TOKEN,JSON.stringify(saved));return saved;}
   return d;
  }
  async function ensureSession(){
