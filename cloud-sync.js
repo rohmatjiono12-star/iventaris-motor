@@ -64,9 +64,10 @@
   };
   document.getElementById("cloudSync").onclick=sync;
  }
- function store(){
+ const localStore=store;
+ store=function(){
   localStorage.setItem("motorRows",JSON.stringify(rows));draw();sync();
- }
+ };
  const records=document.getElementById("records");
  records.addEventListener("click",e=>{
   const b=e.target.closest("button[data-del]");if(!b)return;
