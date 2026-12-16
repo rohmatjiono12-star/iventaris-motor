@@ -4,6 +4,13 @@ async function generateInspectionPdf(x){
   if(!window.jspdf||!window.jspdf.jsPDF)throw new Error("Modul PDF belum tersedia. Silakan perbarui aplikasi.");
   const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4"}),W=210,H=297,L=14,R=196,CW=182;
   const blue=[211,231,242],green=[226,239,218],black=[35,35,35];let y=14;
+  // Kelompok checklist untuk tabel laporan PDF (menggunakan daftar PARTS yang sama dengan formulir).
+  const sections=[
+   ["B. KONDISI FISIK DAN BODI",PARTS.slice(0,10)],
+   ["C. MESIN DAN SISTEM PENGGERAK",PARTS.slice(10,19)],
+   ["D. REM, RODA, SUSPENSI DAN KEMUDI",[...PARTS.slice(19,26),...PARTS.slice(31,33)]],
+   ["E. KELISTRIKAN, DOKUMEN DAN PERLENGKAPAN",[...PARTS.slice(26,31),...PARTS.slice(33)]]
+  ];
   const txt=(s,X,Y,size=8,bold=false)=>{pdf.setFont("helvetica",bold?"bold":"normal");pdf.setFontSize(size);pdf.setTextColor(...black);pdf.text(String(s??"-"),X,Y)};
   const section=(s)=>{pdf.setFillColor(...blue);pdf.rect(L,y,CW,5.5,"F");txt(s,L+1.5,y+3.9,8,true);y+=5.5};
   const ensure=(h)=>{if(y+h>H-14){pdf.addPage();y=14;}};
