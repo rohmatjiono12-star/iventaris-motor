@@ -19,6 +19,21 @@ jobs:
       - run: mkdir -p www && cp index.html style.css app.js cloud-sync.js manifest.webmanifest sw.js www/ && cp node_modules/jspdf/dist/jspdf.umd.min.js www/ && test -s www/jspdf.umd.min.js
       - run: npx cap add android
       - run: npx cap sync android
+      # Kunci debug yang sama dipakai pada setiap build agar APK dapat menimpa versi sebelumnya.
+      - name: Configure stable Android signing and version
+        run: |
+          mkdir -p "$HOME/.android"
+          cp inventaris-motor-debug.keystore "$HOME/.android/debug.keystore"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s, n = re.subn(r'versionCode\\s+\\d+', 'versionCode ' + os.environ.get('GITHUB_RUN_NUMBER', '1'), s, count=1)
+          if n != 1:
+              raise SystemExit("Tidak dapat mengatur versionCode di build.gradle")
+          p.write_text(s)
+          PY
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
