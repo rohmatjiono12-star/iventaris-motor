@@ -16,7 +16,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm install
-      - run: mkdir -p www && cp index.html style.css app.js cloud-sync.js manifest.webmanifest sw.js www/ && cp node_modules/jspdf/dist/jspdf.umd.min.js www/ && test -s www/jspdf.umd.min.js
+      - run: mkdir -p www && cp index.html style.css app.js inventory-tools.js cloud-sync.js manifest.webmanifest sw.js www/ && cp node_modules/jspdf/dist/jspdf.umd.min.js www/ && test -s www/jspdf.umd.min.js
       - run: npx cap add android
       - run: npx cap sync android
       # Kunci debug yang sama dipakai pada setiap build agar APK dapat menimpa versi sebelumnya.
