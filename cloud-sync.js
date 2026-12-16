@@ -38,8 +38,14 @@
  }
  async function api(path,opts={}){
   const c=cfg(),r=await fetch(c.url.replace(/\/$/,"")+"/rest/v1/"+path,{...opts,headers:{...headers(),...(opts.headers||{})}});
-  if(!r.ok){let d=await r.text();throw Error(d||"Database gagal diakses")}
-  return r.status===204?null:r.json();
+  const raw=await r.text();
+  if(!r.ok){
+   let message=raw||"Database gagal diakses";
+   try{const d=JSON.parse(raw);message=d.message||d.msg||d.error_description||d.error||raw}catch{}
+   throw Error(message);
+  }
+  if(!raw.trim())return null;
+  try{return JSON.parse(raw)}catch{throw Error("Respons database tidak valid: "+raw.slice(0,160))}
  }
  async function sync(){
   if(syncing)return;
