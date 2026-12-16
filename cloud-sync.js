@@ -1,6 +1,6 @@
-/* Sinkronisasi Inventaris Motor dengan Supabase.
-   Konfigurasi memakai URL proyek dan publishable key (aman untuk aplikasi klien).
-   Data lokal dipertahankan jika jaringan/database gagal. */
+/* Sinkronisasi otomatis Inventaris Motor ke Supabase.
+   Menggunakan sesi pengguna anonim: tidak perlu email, password, atau pendaftaran akun manual.
+   Data lokal tidak dihapus bila jaringan/database gagal. */
 (()=> {
  const KEY="motorCloudConfig", TOKEN="motorCloudSession", DELETED="motorCloudDeleted";
  const DEFAULT_CONFIG={
@@ -9,25 +9,43 @@
  };
  const cfg=()=>{try{return {...DEFAULT_CONFIG,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return {...DEFAULT_CONFIG}}};
  const session=()=>{try{return JSON.parse(localStorage.getItem(TOKEN)||"{}")}catch{return{}}};
+ let syncing=false;
  const setStatus=(s,ok=false)=>{const e=document.getElementById("cloudStatus");if(e){e.textContent=s;e.style.color=ok?"#087443":"#a15b00"}};
  const headers=()=>({apikey:cfg().key,Authorization:"Bearer "+(session().access_token||cfg().key),"Content-Type":"application/json"});
  async function auth(path,body){
-  const c=cfg();if(!c.url||!c.key)throw Error("Konfigurasi Supabase belum lengkap.");
-  const r=await fetch(c.url.replace(/\/$/,"")+"/auth/v1/"+path,{method:"POST",headers:{apikey:c.key,"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const d=await r.json();if(!r.ok)throw Error(d.msg||d.message||d.error_description||d.error||"Autentikasi gagal");
+  const c=cfg();
+  const r=await fetch(c.url.replace(/\/$/,"")+"/auth/v1/"+path,{method:"POST",headers:{apikey:c.key,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(d.msg||d.message||d.error_description||d.error||"Autentikasi database gagal");
   if(d.access_token)localStorage.setItem(TOKEN,JSON.stringify(d));
   return d;
  }
+ async function ensureSession(){
+  const s=session(),now=Math.floor(Date.now()/1000);
+  if(s.access_token&&(!s.expires_at||s.expires_at>now+60))return s;
+  if(s.refresh_token){
+   try{return await auth("token?grant_type=refresh_token",{refresh_token:s.refresh_token})}catch(e){localStorage.removeItem(TOKEN)}
+  }
+  try{
+   const d=await auth("signup",{data:{},gotrue_meta_security:{}});
+   if(!d.access_token)throw Error("Supabase belum mengembalikan sesi anonim.");
+   return d;
+  }catch(e){
+   const msg=String(e.message||e);
+   if(/anonymous|disabled|not enabled|signup/i.test(msg))throw Error("Login otomatis belum diaktifkan pada Supabase. Aktifkan Anonymous Sign-Ins di Authentication > Sign In / Providers > Anonymous, lalu buka ulang aplikasi. Detail: "+msg);
+   throw e;
+  }
+ }
  async function api(path,opts={}){
-  const c=cfg();const r=await fetch(c.url.replace(/\/$/,"")+"/rest/v1/"+path,{...opts,headers:{...headers(),...(opts.headers||{})}});
+  const c=cfg(),r=await fetch(c.url.replace(/\/$/,"")+"/rest/v1/"+path,{...opts,headers:{...headers(),...(opts.headers||{})}});
   if(!r.ok){let d=await r.text();throw Error(d||"Database gagal diakses")}
   return r.status===204?null:r.json();
  }
  async function sync(){
-  const c=cfg(),s=session();
-  if(!c.url||!c.key||!s.access_token){setStatus("Database siap. Silakan masuk menggunakan akun aplikasi.");return}
-  setStatus("Menyinkronkan data…");
+  if(syncing)return;
+  syncing=true;setStatus("Menghubungkan ke database online…");
   try{
+   await ensureSession();
    const deleted=JSON.parse(localStorage.getItem(DELETED)||"[]");
    if(deleted.length){
     await api("motor_inspections?id=in.("+deleted.map(v=>encodeURIComponent(String(v))).join(",")+")",{method:"DELETE"});
@@ -42,8 +60,9 @@
    for(const r of remote||[])if(r.payload&&!map.has(String(r.id)))map.set(String(r.id),r.payload);
    rows=[...map.values()].sort((a,b)=>Number(a.id)-Number(b.id));
    localStorage.setItem("motorRows",JSON.stringify(rows));draw();
-   setStatus("Tersinkron — "+rows.length+" data pemeriksaan tersedia online.",true);
-  }catch(e){setStatus("Sinkronisasi gagal: "+e.message+" Data lokal tetap aman.")}
+   setStatus("Terhubung dan tersinkron — "+rows.length+" data pemeriksaan tersedia online.",true);
+  }catch(e){setStatus("Belum tersambung: "+e.message+" Data di perangkat tetap aman.");}
+  finally{syncing=false}
  }
  function panel(){
   if(document.getElementById("cloudPanel"))return;
@@ -51,23 +70,12 @@
   const b=document.createElement("button");b.textContent="Database Online";b.className="light";b.style.marginLeft="auto";
   b.onclick=()=>document.getElementById("cloudPanel").hidden=!document.getElementById("cloudPanel").hidden;header.appendChild(b);
   const p=document.createElement("section");p.id="cloudPanel";p.className="panel";p.hidden=true;
-  p.innerHTML='<h2>Database Online Inventaris Motor</h2><p>Proyek Supabase Inventaris Motor sudah dikonfigurasi. Gunakan akun aplikasi yang sama pada setiap HP agar data pemeriksaan tersimpan dan dapat dibuka bersama.</p><div class="grid"><label>Email akun aplikasi<input id="cloudEmail" type="email" autocomplete="username" placeholder="Email Anda"></label><label>Password akun aplikasi<input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Password"></label></div><div class="buttons"><button id="cloudLogin" type="button">Masuk & Sinkronkan</button><button id="cloudSignup" type="button" class="light">Daftar Akun Baru</button><button id="cloudSync" type="button" class="light">Sinkronkan Ulang</button></div><p id="cloudStatus" role="status">Database siap. Silakan masuk menggunakan akun aplikasi.</p><small>Jangan masukkan service_role key atau password Supabase Dashboard. Buat akun khusus melalui tombol Daftar Akun Baru.</small>';
+  p.innerHTML='<h2>Database Online Inventaris Motor</h2><p>Aplikasi masuk otomatis ke database bersama. Tidak perlu membuat akun atau mengisi email dan password. Gunakan aplikasi dengan koneksi internet untuk mengambil dan menyimpan data bersama.</p><div class="buttons"><button id="cloudSync" type="button">Sinkronkan Ulang</button></div><p id="cloudStatus" role="status">Sedang menghubungkan ke database…</p><small>Jika koneksi otomatis belum aktif, pengelola perlu mengaktifkan Anonymous Sign-Ins satu kali pada pengaturan Authentication proyek Supabase.</small>';
   document.querySelector("main").prepend(p);
-  const credentials=()=>({email:document.getElementById("cloudEmail").value.trim(),password:document.getElementById("cloudPassword").value});
-  document.getElementById("cloudLogin").onclick=async()=>{
-   try{const c=credentials();if(!c.email||!c.password)throw Error("Isi email dan password akun aplikasi.");await auth("token?grant_type=password",c);await sync()}
-   catch(e){setStatus(e.message)}
-  };
-  document.getElementById("cloudSignup").onclick=async()=>{
-   try{const c=credentials();if(!c.email||!c.password)throw Error("Isi email dan password untuk membuat akun.");if(c.password.length<6)throw Error("Password minimal 6 karakter.");const d=await auth("signup",c);setStatus(d.access_token?"Akun berhasil dibuat. Menyinkronkan…":"Pendaftaran berhasil dikirim. Periksa email untuk verifikasi, lalu masuk.");if(d.access_token)await sync()}
-   catch(e){setStatus(e.message)}
-  };
   document.getElementById("cloudSync").onclick=sync;
  }
  const localStore=store;
- store=function(){
-  localStorage.setItem("motorRows",JSON.stringify(rows));draw();sync();
- };
+ store=function(){localStorage.setItem("motorRows",JSON.stringify(rows));draw();sync();};
  const records=document.getElementById("records");
  records.addEventListener("click",e=>{
   const b=e.target.closest("button[data-del]");if(!b)return;
@@ -76,10 +84,7 @@
   setTimeout(sync,100);
  });
  panel();
- const old=session();
- if(old.access_token&&old.expires_at&&old.expires_at*1000>Date.now())sync();
- else setStatus("Database siap. Silakan masuk menggunakan akun aplikasi.");
+ sync();
  window.addEventListener("online",sync);
- // Refresh ringan saat aplikasi kembali aktif agar data lintas perangkat diperbarui.
- document.addEventListener("visibilitychange",()=>{if(!document.hidden&&session().access_token)sync()});
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()});
 })();
